@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Isolotto Map — Firenze</title>
+
+  <!-- Leaflet CSS (Open-Source Map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #f59e0b;
+      --danger: #ef4444;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body, html { height: 100%; width: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+
+    /* Mappa a schermo intero */
+    #map { height: 100%; width: 100%; z-index: 1; }
+
+    /* Header / Barra superiore */
+    .top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .header-card {
+      background: var(--surface); border-radius: 16px; padding: 10px 14px;
+      box-shadow: var(--shadow); display: flex; align-items: center; justify-content: space-between;
+      pointer-events: auto; border: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px; background: var(--primary);
+      color: white; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 18px;
+    }
+    .brand-text h1 { font-size: 16px; font-weight: 700; line-height: 1.1; }
+    .brand-text span { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+
+    .user-actions { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      border: none; border-radius: 10px; padding: 8px 12px; font-size: 13px;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-outline { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+    .btn-warning { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+
+    /* Filtri categorie */
+    .filter-scroll {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; pointer-events: auto;
+      scrollbar-width: none;
+    }
+    .filter-scroll::-webkit-scrollbar { display: none; }
+    .chip {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 12px; font-size: 12px; font-weight: 600; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06); cursor: pointer; color: var(--text-muted);
+    }
+    .chip.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+    /* Pulsanti flottanti in basso */
+    .fab-container {
+      position: fixed; bottom: 24px; right: 16px; left: 16px; z-index: 1000;
+      display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
+    }
+    .fab-group-right { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; pointer-events: auto; }
+    .fab-btn {
+      width: 46px; height: 46px; border-radius: 50%; background: var(--surface);
+      border: 1px solid var(--border); box-shadow: var(--shadow); display: flex;
+      align-items: center; justify-content: center; cursor: pointer; font-size: 20px;
+    }
+    .fab-add {
+      background: var(--primary); color: white; border: none; border-radius: 999px;
+      padding: 14px 20px; font-size: 14px; font-weight: 700; box-shadow: var(--shadow);
+      display: flex; align-items: center; gap: 8px; cursor: pointer; pointer-events: auto;
+    }
+    .fab-add.selecting { background: var(--accent); color: #0f172a; }
+
+    /* Banner istruzioni selezione punto */
+    .pick-banner {
+      position: fixed; top: 118px; left: 50%; transform: translateX(-50%); z-index: 1001;
+      background: #0f172a; color: white; padding: 10px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; box-shadow: var(--shadow); display: none;
+      align-items: center; gap: 10px; white-space: nowrap;
+    }
+    .pick-banner.visible { display: flex; }
+
+    /* Modali / Bottom Sheet */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 2000;
+      display: none; align-items: flex-end; justify-content: center; backdrop-filter: blur(2px);
+    }
+    .modal-backdrop.open { display: flex; }
+    @media (min-width: 640px) { .modal-backdrop { align-items: center; } }
+
+    .modal-sheet {
+      background: var(--surface); width: 100%; max-width: 460px;
+      border-radius: 24px 24px 0 0; padding: 20px; box-shadow: var(--shadow);
+      max-height: 90vh; overflow-y: auto; animation: slideUp 0.2s ease-out;
+    }
+    @media (min-width: 640px) { .modal-sheet { border-radius: 20px; } }
+
+    @keyframes slideUp {
+      from { transform: translateY(30px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .modal-header h2 { font-size: 18px; font-weight: 700; }
+    .close-btn {
+      background: var(--bg); border: none; width: 32px; height: 32px; border-radius: 50%;
+      font-size: 18px; cursor: pointer; color: var(--text-muted);
+    }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--text-muted); text-transform: uppercase; }
+    .form-control {
+      width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border);
+      font-size: 14px; background: var(--bg); color: var(--text);
+    }
+    .form-control:focus { outline: 2px solid var(--primary); background: white; }
+
+    /* Tabs Login / Registrazione */
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--bg); padding: 4px; border-radius: 12px; }
+    .auth-tab {
+      flex: 1; padding: 8px; text-align: center; border-radius: 9px; font-size: 13px;
+      font-weight: 700; cursor: pointer; border: none; background: transparent; color: var(--text-muted);
+    }
+    .auth-tab.active { background: white; color: var(--text); box-shadow: 0 2px 5px rgba(0,0,0,0.06); }
+
+    /* Marker personalizzati */
+    .custom-pin {
+      width: 34px; height: 34px; border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg); display: flex; align-items: center; justify-content: center;
+      border: 2.5px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    }
+    .custom-pin span { transform: rotate(45deg); font-size: 15px; }
+    .pin-pending { animation: pulse 1.6s infinite; border-color: #fef3c7; }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+      70% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+
+    /* Lista moderazione */
+    .mod-item {
+      border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      margin-bottom: 10px; background: var(--bg);
+    }
+    .mod-item h4 { font-size: 15px; margin-bottom: 4px; }
+    .mod-item p { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; }
+    .mod-actions { display: flex; gap: 8px; }
+
+    /* Toast notifiche */
+    .toast {
+      position: fixed; bottom: 86px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: white; padding: 10px 16px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; z-index: 3000; opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease; text-align: center; max-width: 90%;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <!-- Barra superiore -->
+  <div class="top-bar">
+    <div class="header-card">
+      <div class="brand">
+        <div class="brand-icon">I</div>
+        <div class="brand-text">
+          <h1>Isolotto Map</h1>
+          <span>Quartiere 4 • Firenze</span>
+        </div>
+      </div>
+      <div class="user-actions" id="userActions">
+        <button class="btn btn-primary" onclick="openAuthModal()">Accedi</button>
+      </div>
+    </div>
+
+    <!-- Filtri categoria -->
+    <div class="filter-scroll" id="filterBar">
+      <div class="chip active" data-cat="Tutti" onclick="setFilter('Tutti', this)">Tutti</div>
+      <div class="chip" data-cat="Parco & Verde" onclick="setFilter('Parco & Verde', this)">🌳 Parco & Verde</div>
+      <div class="chip" data-cat="Ritrovo & Cultura" onclick="setFilter('Ritrovo & Cultura', this)">🏛️ Ritrovo & Cultura</div>
+      <div class="chip" data-cat="Sport" onclick="setFilter('Sport', this)">⚽ Sport</div>
+      <div class="chip" data-cat="Servizi & Utilità" onclick="setFilter('Servizi & Utilità', this)">🚰 Servizi & Utilità</div>
+      <div class="chip" data-cat="Segnalazione" onclick="setFilter('Segnalazione', this)">⚠️ Segnalazione</div>
+    </div>
+  </div>
+
+  <!-- Banner selezione posizione -->
+  <div class="pick-banner" id="pickBanner">
+    <span>📍 Tocca un punto sulla mappa dell'Isolotto</span>
+    <button class="btn btn-danger" style="padding:4px 8px; font-size:11px;" onclick="cancelPickMode()">Annulla</button>
+  </div>
+
+  <!-- Contenitore Mappa -->
+  <div id="map"></div>
+
+  <!-- Pulsanti in basso -->
+  <div class="fab-container">
+    <button class="fab-add" id="btnAddPoint" onclick="handleAddClick()">
+      <span>+ Aggiungi punto</span>
+    </button>
+    <div class="fab-group-right">
+      <button class="fab-btn" title="La mia posizione" onclick="locateUser()">🎯</button>
+      <button class="fab-btn" title="Centra sull'Isolotto" onclick="resetView()">🏠</button>
+    </div>
+  </div>
+
+  <!-- Modale Autenticazione (Login / Registrazione) -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="authTitle">Accedi a Isolotto Map</h2>
+        <button class="close-btn" onclick="closeModal('authModal')">×</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">Accedi</button>
+        <button class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">Registrati</button>
+      </div>
+
+      <form id="authForm" onsubmit="submitAuth(event)">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="authEmail" class="form-control" placeholder="nome@esempio.it" required />
+        </div>
+        <div class="form-group">
+          <label>Password (min. 6 caratteri)</label>
+          <input type="password" id="authPassword" class="form-control" placeholder="••••••••" minlength="6" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:12px;" id="authSubmitBtn">
+          Entra
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale Nuovo Punto di Interesse -->
+  <div class="modal-backdrop" id="pointModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Nuovo Punto d'Interesse</h2>
+        <button class="close-btn" onclick="closeModal('pointModal')">×</button>
+      </div>
+      <form onsubmit="submitNewPoint(event)">
+        <div class="form-group">
+          <label>Nome del luogo</label>
+          <input type="text" id="poiName" class="form-control" placeholder="Es. Fontanella Piazza dell'Isolotto" required />
+        </div>
+        <div class="form-group">
+          <label>Categoria</label>
+          <select id="poiCategory" class="form-control" required>
+            <option value="Parco & Verde">🌳 Parco & Verde</option>
+            <option value="Ritrovo & Cultura">🏛️ Ritrovo & Cultura</option>
+            <option value="Sport">⚽ Sport</option>
+            <option value="Servizi & Utilità">🚰 Servizi & Utilità</option>
+            <option value="Segnalazione">⚠️ Segnalazione</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Descrizione</label>
+          <textarea id="poiDesc" class="form-control" rows="3" placeholder="Aggiungi dettagli utili per chi vive il quartiere..." required></textarea>
+        </div>
+        <input type="hidden" id="poiLat" />
+        <input type="hidden" id="poiLng" />
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:12px;">
+          Invia per approvazione
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale Pannello Moderazione (Solo Admin) -->
+  <div class="modal-backdrop" id="modModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Punti da approvare</h2>
+        <button class="close-btn" onclick="closeModal('modModal')">×</button>
+      </div>
+      <div id="modList"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Libreria Leaflet JS -->
+  <script src="https://evrewnezracnykffqfyz.supabase.co/rest/v1/" crossorigin=""></script>
+  <!-- Libreria Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURAZIONE SUPABASE (INSERISCI QUI I TUOI DATI)
+    // =========================================================================
+    const SUPABASE_URL = 'https://supabase.com/dashboard/project/evrewnezracnykffqfyz';
+    const SUPABASE_ANON_KEY = 'sb_publishable_K7ExiP_yLkJAis4q964KiQ_1VmXL9Yk';
+    const ADMIN_EMAIL = 'mirtikkio@gmail.com'; // La stessa inserita nel SQL
+
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // =========================================================================
+    // 2. CONFIGURAZIONE MAPPA QUARTIERE ISOLOTTO (FIRENZE)
+    // =========================================================================
+    const ISOLOTTO_CENTER = [43.7765, 11.2135];
+    // Confini bloccati sull'area Isolotto / Villa Vogel / Cascine Sud / Argingrosso
+    const ISOLOTTO_BOUNDS = L.latLngBounds(
+      [43.7630, 11.1920], // Sud-Ovest
+      [43.7900, 11.2350]  // Nord-Est
+    );
+
+    const map = L.map('map', {
+      center: ISOLOTTO_CENTER,
+      zoom: 15,
+      minZoom: 14,
+      maxZoom: 19,
+      maxBounds: ISOLOTTO_BOUNDS,
+      maxBoundsViscosity: 1.0,
+      zoomControl: false
+    });
+
+    // Tasselli OpenStreetMap via CARTO (Open-Source, nessuna API key richiesta)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 19
+    }).addTo(map);
+
+    // Stato globale
+    let currentUser = null;
+    let allPoints = [];
+    let currentFilter = 'Tutti';
+    let isPickMode = false;
+    let authMode = 'login';
+    const markersLayer = L.layerGroup().addTo(map);
+
+    const CATEGORY_META = {
+      'Parco & Verde': { icon: '🌳', color: '#16a34a' },
+      'Ritrovo & Cultura': { icon: '🏛️', color: '#2563eb' },
+      'Sport': { icon: '⚽', color: '#9333ea' },
+      'Servizi & Utilità': { icon: '🚰', color: '#0d9488' },
+      'Segnalazione': { icon: '⚠️', color: '#dc2626' }
+    };
+
+    // =========================================================================
+    // 3. AUTENTICAZIONE UTENTI (SUPABASE AUTH)
+    // =========================================================================
+    async function initAuth() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      currentUser = session?.user || null;
+      updateUI();
+      loadPoints();
+
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        currentUser = session?.user || null;
+        updateUI();
+        loadPoints();
+      });
+    }
+
+    function isAdmin() {
+      return currentUser && currentUser.email &&
+             currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+      document.getElementById('authTitle').textContent = mode === 'login' ? 'Accedi a Isolotto Map' : 'Crea un account';
+      document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Entra' : 'Registrati';
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+
+      if (authMode === 'register') {
+        const { error } = await supabaseClient.auth.signUp({ email, password });
+        if (error) return showToast('Errore registrazione: ' + error.message);
+        showToast('Registrazione completata! Controlla l\'email o accedi.');
+        closeModal('authModal');
+      } else {
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) return showToast('Errore accesso: ' + error.message);
+        showToast('Accesso effettuato!');
+        closeModal('authModal');
+      }
+    }
+
+    async function logout() {
+      await supabaseClient.auth.signOut();
+      showToast('Disconnesso');
+    }
+
+    // =========================================================================
+    // 4. LETTURA, INSERIMENTO E MODERAZIONE PUNTI (SUPABASE DATABASE)
+    // =========================================================================
+    async function loadPoints() {
+      const { data, error } = await supabaseClient
+        .from('punti_interesse')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error(error);
+        showToast('Errore caricamento punti. Verifica le chiavi Supabase.');
+        return;
+      }
+
+      allPoints = data || [];
+      renderMarkers();
+      updateUI();
+    }
+
+    function renderMarkers() {
+      markersLayer.clearLayers();
+
+      const filtered = allPoints.filter(p => {
+        if (currentFilter !== 'Tutti' && p.categoria !== currentFilter) return false;
+        return true;
+      });
+
+      filtered.forEach(p => {
+        const meta = CATEGORY_META[p.categoria] || { icon: '📍', color: '#0f766e' };
+        const bgColor = p.approvato ? meta.color : '#f59e0b';
+        const pendingClass = p.approvato ? '' : 'pin-pending';
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-pin ${pendingClass}" style="background:${bgColor}"><span>${meta.icon}</span></div>`,
+          iconSize: [34, 34],
+          iconAnchor: [17, 34],
+          popupAnchor: [0, -34]
+        });
+
+        const statusBadge = p.approvato
+          ? ''
+          : `<div style="background:#fef3c7;color:#b45309;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;margin-bottom:6px;display:inline-block;">⏳ In attesa di approvazione</div>`;
+
+        const adminControls = (isAdmin() && !p.approvato)
+          ? `<div style="margin-top:8px;display:flex;gap:6px;">
+               <button onclick="approvePoint('${p.id}')" style="background:#16a34a;color:white;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Approva</button>
+               <button onclick="deletePoint('${p.id}')" style="background:#ef4444;color:white;border:none;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Elimina</button>
+             </div>`
+          : (isAdmin()
+              ? `<div style="margin-top:8px;">
+                   <button onclick="deletePoint('${p.id}')" style="background:#fee2e2;color:#b91c1c;border:none;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;">Rimuovi punto</button>
+                 </div>`
+              : '');
+
+        const popupHtml = `
+          <div style="min-width:190px;font-family:'Plus Jakarta Sans',sans-serif;">
+            ${statusBadge}
+            <div style="font-size:11px;font-weight:700;color:${meta.color};text-transform:uppercase;">${p.categoria}</div>
+            <h3 style="font-size:15px;font-weight:700;margin:2px 0 6px;">${escapeHtml(p.nome)}</h3>
+            <p style="font-size:13px;color:#475569;margin:0;">${escapeHtml(p.descrizione || '')}</p>
+            ${adminControls}
+          </div>
+        `;
+
+        L.marker([p.lat, p.lng], { icon }).bindPopup(popupHtml).addTo(markersLayer);
+      });
+    }
+
+    async function submitNewPoint(e) {
+      e.preventDefault();
+      if (!currentUser) return showToast('Devi accedere per aggiungere un punto');
+
+      const nuovoPunto = {
+        nome: document.getElementById('poiName').value.trim(),
+        categoria: document.getElementById('poiCategory').value,
+        descrizione: document.getElementById('poiDesc').value.trim(),
+        lat: parseFloat(document.getElementById('poiLat').value),
+        lng: parseFloat(document.getElementById('poiLng').value),
+        approvato: false // Forzato a false anche dalle policy SQL
+      };
+
+      const { error } = await supabaseClient.from('punti_interesse').insert([nuovoPunto]);
+
+      if (error) {
+        return showToast('Errore salvataggio: ' + error.message);
+      }
+
+      closeModal('pointModal');
+      e.target.reset();
+      showToast('Punto inviato! Sarà visibile dopo la tua approvazione.');
+      loadPoints();
+    }
+
+    async function approvePoint(id) {
+      const { error } = await supabaseClient
+        .from('punti_interesse')
+        .update({ approvato: true })
+        .eq('id', id);
+
+      if (error) return showToast('Errore: ' + error.message);
+      showToast('Punto approvato e pubblicato!');
+      await loadPoints();
+      renderModList();
+    }
+
+    async function deletePoint(id) {
+      const { error } = await supabaseClient
+        .from('punti_interesse')
+        .delete()
+        .eq('id', id);
+
+      if (error) return showToast('Errore: ' + error.message);
+      showToast('Punto eliminato.');
+      await loadPoints();
+      renderModList();
+    }
+
+    // =========================================================================
+    // 5. INTERFACCIA E INTERAZIONI MAPPA
+    // =========================================================================
+    function updateUI() {
+      const container = document.getElementById('userActions');
+      if (!currentUser) {
+        container.innerHTML = `<button class="btn btn-primary" onclick="openAuthModal()">Accedi</button>`;
+        return;
+      }
+
+      const pendingCount = allPoints.filter(p => !p.approvato).length;
+      const adminBtn = isAdmin()
+        ? `<button class="btn btn-warning" onclick="openModModal()">Da approvare (${pendingCount})</button>`
+        : '';
+
+      container.innerHTML = `
+        ${adminBtn}
+        <button class="btn btn-outline" onclick="logout()" title="${currentUser.email}">Esci</button>
+      `;
+    }
+
+    function handleAddClick() {
+      if (!currentUser) {
+        showToast('Accedi o registrati per aggiungere punti sulla mappa');
+        openAuthModal();
+        return;
+      }
+      isPickMode = true;
+      document.getElementById('pickBanner').classList.add('visible');
+      document.getElementById('btnAddPoint').classList.add('selecting');
+    }
+
+    function cancelPickMode() {
+      isPickMode = false;
+      document.getElementById('pickBanner').classList.remove('visible');
+      document.getElementById('btnAddPoint').classList.remove('selecting');
+    }
+
+    map.on('click', function(e) {
+      if (!isPickMode) return;
+      if (!ISOLOTTO_BOUNDS.contains(e.latlng)) {
+        showToast('Seleziona un punto dentro i confini dell\'Isolotto');
+        return;
+      }
+      document.getElementById('poiLat').value = e.latlng.lat.toFixed(6);
+      document.getElementById('poiLng').value = e.latlng.lng.toFixed(6);
+      cancelPickMode();
+      openModal('pointModal');
+    });
+
+    function setFilter(cat, el) {
+      currentFilter = cat;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      renderMarkers();
+    }
+
+    function locateUser() {
+      map.locate({ setView: true, maxZoom: 17 });
+    }
+
+    map.on('locationfound', function(e) {
+      if (!ISOLOTTO_BOUNDS.contains(e.latlng)) {
+        showToast('Ti trovi fuori dal quartiere Isolotto');
+        resetView();
+      } else {
+        L.circleMarker(e.latlng, { radius: 8, color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.8 }).addTo(map);
+      }
+    });
+
+    map.on('locationerror', () => showToast('Impossibile rilevare la posizione GPS'));
+
+    function resetView() {
+      map.setView(ISOLOTTO_CENTER, 15);
+    }
+
+    function openModModal() {
+      renderModList();
+      openModal('modModal');
+    }
+
+    function renderModList() {
+      const list = document.getElementById('modList');
+      const pending = allPoints.filter(p => !p.approvato);
+      if (pending.length === 0) {
+        list.innerHTML = `<p style="color:var(--text-muted);text-align:center;padding:20px 0;">Nessun punto in attesa di approvazione.</p>`;
+        return;
+      }
+      list.innerHTML = pending.map(p => `
+        <div class="mod-item">
+          <div style="font-size:11px;font-weight:700;color:var(--primary);">${p.categoria}</div>
+          <h4>${escapeHtml(p.nome)}</h4>
+          <p>${escapeHtml(p.descrizione || '')}</p>
+          <div class="mod-actions">
+            <button class="btn btn-primary" onclick="approvePoint('${p.id}')">✓ Approva</button>
+            <button class="btn btn-danger" onclick="deletePoint('${p.id}')">✕ Rifiuta</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openAuthModal() { openModal('authModal'); }
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // Avvio applicazione
+    initAuth();
+  </script>
+</body>
+</html>
